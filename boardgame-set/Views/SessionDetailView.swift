@@ -20,37 +20,42 @@ struct SessionDetailView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(session.players) { p in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Circle()
-                                    .fill(Color(hex: p.colorHex))
-                                    .frame(width: 12, height: 12)
-                                Text(p.name).font(.headline)
-                                Spacer()
-                                Text("$\(p.balance)")
-                                    .font(.headline)
-                                Button {
-                                    playerToEdit = p
-                                } label: {
-                                    Image(systemName: "pencil.circle")
+                        NavigationLink {
+                            PlayerHistoryView(player: p, session: session)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Circle()
+                                        .fill(Color(hex: p.colorHex))
+                                        .frame(width: 12, height: 12)
+                                    Text(p.name).font(.headline)
+                                    Spacer()
+                                    Text("$\(p.balance)")
+                                        .font(.headline)
+                                    Button {
+                                        playerToEdit = p
+                                    } label: {
+                                        Image(systemName: "pencil.circle")
+                                    }
+                                    .buttonStyle(.borderless)
                                 }
-                                .buttonStyle(.borderless)
-                            }
 
-                            HStack {
-                                ForEach(quickAmounts, id: \.self) { amt in
-                                    Button("+\(amt)") { apply(p, delta: amt) }
-                                        .buttonStyle(.bordered)
+                                HStack {
+                                    ForEach(quickAmounts, id: \.self) { amt in
+                                        Button("+\(amt)") { apply(p, delta: amt) }
+                                            .buttonStyle(.bordered)
+                                    }
+                                }
+                                HStack {
+                                    ForEach(quickAmounts, id: \.self) { amt in
+                                        Button("-\(amt)") { apply(p, delta: -amt) }
+                                            .buttonStyle(.bordered)
+                                            .disabled(p.balance < amt)
+                                    }
                                 }
                             }
-                            HStack {
-                                ForEach(quickAmounts, id: \.self) { amt in
-                                    Button("-\(amt)") { apply(p, delta: -amt) }
-                                        .buttonStyle(.bordered)
-                                }
-                            }
+                            .padding(.vertical, 6)
                         }
-                        .padding(.vertical, 6)
                     }
                     .onDelete { offsets in
                         if let i = offsets.first {
@@ -81,7 +86,7 @@ struct SessionDetailView: View {
                     Text("Sin transacciones todavía.")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(session.transactions.sorted(by: { $0.date > $1.date })) { tx in
+                    ForEach(session.transactions.sorted(by: { $0.order > $1.order })) { tx in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(txTitle(tx))
                             Text(tx.date.formatted(date: .abbreviated, time: .shortened))
@@ -129,45 +134,94 @@ struct SessionDetailView: View {
     }
 
     private func apply(_ player: Player, delta: Int) {
+        guard player.balance + delta >= 0 else { return }
         player.balance += delta
 
         let type: TxType = (delta >= 0) ? .credit : .debit
+        session.transactionCount += 1
         let tx = Transaction(type: type,
                              amount: abs(delta),
-                             fromName: (delta < 0) ? player.name : nil,
-                             toName: (delta >= 0) ? player.name : nil,
-                             note: nil)
+                             order: session.transactionCount,
+                             from: (delta < 0) ? player : nil,
+                             to: (delta >= 0) ? player : nil)
         session.transactions.append(tx)
         modelContext.insert(tx)
     }
 
     private func undoLastTransaction() {
-        let sorted = session.transactions.sorted(by: { $0.date > $1.date })
+        let sorted = session.transactions.sorted(by: { $0.order > $1.order })
         guard let last = sorted.first else { return }
 
         switch last.type {
         case .credit:
-            if let name = last.toName,
-               let player = session.players.first(where: { $0.name == name }) {
-                player.balance -= last.amount
-            }
+            let player = last.toPlayer
+                ?? session.players.first(where: { $0.name == last.toName })
+            guard (player?.balance ?? 0) >= last.amount else { return }
+            player?.balance -= last.amount
         case .debit:
-            if let name = last.fromName,
-               let player = session.players.first(where: { $0.name == name }) {
-                player.balance += last.amount
-            }
+            let player = last.fromPlayer
+                ?? session.players.first(where: { $0.name == last.fromName })
+            player?.balance += last.amount
         case .transfer:
-            if let fromName = last.fromName,
-               let toName = last.toName,
-               let from = session.players.first(where: { $0.name == fromName }),
-               let to = session.players.first(where: { $0.name == toName }) {
-                from.balance += last.amount
-                to.balance -= last.amount
-            }
+            let from = last.fromPlayer
+                ?? session.players.first(where: { $0.name == last.fromName })
+            let to = last.toPlayer
+                ?? session.players.first(where: { $0.name == last.toName })
+            guard (to?.balance ?? 0) >= last.amount else { return }
+            from?.balance += last.amount
+            to?.balance -= last.amount
         }
 
         session.transactions.removeAll { $0.id == last.id }
         modelContext.delete(last)
+    }
+
+    private func txTitle(_ tx: Transaction) -> String {
+        switch tx.type {
+        case .credit:
+            return "+ $\(tx.amount) → \(tx.toName ?? "Jugador")"
+        case .debit:
+            return "- $\(tx.amount) ← \(tx.fromName ?? "Jugador")"
+        case .transfer:
+            return "$\(tx.amount): \(tx.fromName ?? "A") → \(tx.toName ?? "B")"
+        }
+    }
+}
+
+// MARK: - Per-player transaction history
+
+struct PlayerHistoryView: View {
+    let player: Player
+    let session: GameSession
+
+    private var playerTransactions: [Transaction] {
+        session.transactions
+            .filter { tx in
+                tx.fromPlayer?.id == player.id ||
+                tx.toPlayer?.id == player.id ||
+                tx.fromName == player.name ||
+                tx.toName == player.name
+            }
+            .sorted { $0.order > $1.order }
+    }
+
+    var body: some View {
+        List {
+            if playerTransactions.isEmpty {
+                Text("Sin transacciones para este jugador.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(playerTransactions) { tx in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(txTitle(tx))
+                        Text(tx.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle(player.name)
     }
 
     private func txTitle(_ tx: Transaction) -> String {

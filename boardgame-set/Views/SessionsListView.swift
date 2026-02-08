@@ -7,6 +7,7 @@ struct SessionsListView: View {
 
     @State private var showingNew = false
     @State private var newName = ""
+    @State private var sessionToDelete: GameSession?
 
     var body: some View {
         NavigationStack {
@@ -28,7 +29,11 @@ struct SessionsListView: View {
                             }
                         }
                     }
-                    .onDelete(perform: deleteSessions)
+                    .onDelete { offsets in
+                        if let i = offsets.first {
+                            sessionToDelete = sessions[i]
+                        }
+                    }
                 }
             }
             .navigationTitle("Partidas")
@@ -62,6 +67,20 @@ struct SessionsListView: View {
                 }
                 #endif
             }
+            .alert("Eliminar partida", isPresented: Binding(
+                get: { sessionToDelete != nil },
+                set: { if !$0 { sessionToDelete = nil } }
+            )) {
+                Button("Cancelar", role: .cancel) { sessionToDelete = nil }
+                Button("Eliminar", role: .destructive) {
+                    if let s = sessionToDelete {
+                        modelContext.delete(s)
+                        sessionToDelete = nil
+                    }
+                }
+            } message: {
+                Text("¿Eliminar \"\(sessionToDelete?.name ?? "")\"? Se perderán todos los jugadores y transacciones.")
+            }
             .sheet(isPresented: $showingNew) {
                 NavigationStack {
                     Form {
@@ -88,10 +107,5 @@ struct SessionsListView: View {
         }
     }
 
-    private func deleteSessions(at offsets: IndexSet) {
-        for i in offsets {
-            modelContext.delete(sessions[i])
-        }
-    }
 }
 

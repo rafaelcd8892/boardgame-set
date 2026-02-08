@@ -9,9 +9,12 @@ A companion app for board game nights. BoardBank replaces paper money, physical 
 - Add players with a name, color (8 preset colors), and starting balance
 - Edit existing players (name, color, balance)
 - Quick credit/debit buttons (+1, +5, +10, +50, +100, +500) per player
+- Negative balance prevention — debit buttons and transfers are disabled when funds are insufficient
 - Player-to-player transfers with quick amount selection
-- Undo last transaction — reverses balances automatically
-- Delete players with confirmation alert
+- Undo last transaction — reverses balances automatically (blocked if it would cause a negative balance)
+- Per-player transaction history — tap a player to see only their transactions
+- Delete players and sessions with confirmation alerts
+- Duplicate player name validation
 - Full transaction history per session
 - SwiftData persistence — sessions survive app restarts
 
@@ -36,10 +39,10 @@ A companion app for board game nights. BoardBank replaces paper money, physical 
 ```
 boardgame-set/
 ├── BoardBankApp.swift          # App entry point & tab navigation
-├── Models.swift                # SwiftData models (GameSession, Player, Transaction)
 └── Views/
+    ├── Models.swift            # SwiftData models (GameSession, Player, Transaction)
     ├── SessionsListView.swift  # List & create game sessions
-    ├── SessionDetailView.swift # Player balances, quick actions, history
+    ├── SessionDetailView.swift # Player balances, quick actions, per-player history
     ├── AddPlayerView.swift     # Add player form with color picker
     ├── EditPlayerView.swift    # Edit existing player
     ├── TransferView.swift      # Player-to-player transfer

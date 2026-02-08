@@ -22,11 +22,25 @@ struct AddPlayerView: View {
     @State private var initialBalance = 1500
     @State private var colorHex = "3B82F6"
 
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isDuplicateName: Bool {
+        !trimmedName.isEmpty &&
+        session.players.contains(where: { $0.name.lowercased() == trimmedName.lowercased() })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section("Jugador") {
                     TextField("Nombre", text: $name)
+                    if isDuplicateName {
+                        Text("Ya existe un jugador con ese nombre.")
+                            .foregroundStyle(.red)
+                            .font(.caption)
+                    }
                     Stepper("Saldo inicial: $\(initialBalance)", value: $initialBalance, in: 0...100_000, step: 1)
                 }
 
@@ -52,13 +66,12 @@ struct AddPlayerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Guardar") {
-                        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let p = Player(name: n, colorHex: colorHex, balance: initialBalance)
+                        let p = Player(name: trimmedName, colorHex: colorHex, balance: initialBalance)
                         session.players.append(p)
                         modelContext.insert(p)
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(trimmedName.isEmpty || isDuplicateName)
                 }
             }
         }
