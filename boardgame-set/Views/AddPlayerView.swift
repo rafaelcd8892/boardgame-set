@@ -1,6 +1,17 @@
 import SwiftUI
 import SwiftData
 
+let playerColors: [(name: String, hex: String)] = [
+    ("Azul", "3B82F6"),
+    ("Rojo", "EF4444"),
+    ("Verde", "22C55E"),
+    ("Amarillo", "EAB308"),
+    ("Morado", "A855F7"),
+    ("Naranja", "F97316"),
+    ("Rosa", "EC4899"),
+    ("Cyan", "06B6D4"),
+]
+
 struct AddPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -9,38 +20,29 @@ struct AddPlayerView: View {
 
     @State private var name = ""
     @State private var initialBalance = 1500
-    @State private var colorHex = "3B82F6" // blue-ish
+    @State private var colorHex = "3B82F6"
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Jugador") {
                     TextField("Nombre", text: $name)
-                    Stepper("Saldo inicial: $\(initialBalance)", value: $initialBalance, in: 0...100_000, step: 50)
+                    Stepper("Saldo inicial: $\(initialBalance)", value: $initialBalance, in: 0...100_000, step: 1)
                 }
 
-                Section("Color (hex)") {
-                    TextField("Ej: FF0000", text: $colorHex)
-                        .autocorrectionDisabled()
-                    #if os(iOS)
-                        .keyboardType(.asciiCapable)
-                        .textInputAutocapitalization(.characters)
-                    #endif
-                        .onChange(of: colorHex) { _, newValue in
-                            // Keep only 0-9, A-F, a-f and uppercase the value
-                            let filtered = newValue.filter { ch in
-                                ("0"..."9").contains(String(ch)) || ("A"..."F").contains(String(ch.uppercased()))
-                            }
-                            let upper = filtered.uppercased()
-                            if upper != colorHex {
-                                colorHex = upper
-                            }
+                Section("Color") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                        ForEach(playerColors, id: \.hex) { color in
+                            Circle()
+                                .fill(Color(hex: color.hex))
+                                .frame(width: 36, height: 36)
+                                .overlay(
+                                    Circle().stroke(Color.primary, lineWidth: colorHex == color.hex ? 3 : 0)
+                                )
+                                .onTapGesture { colorHex = color.hex }
                         }
-                    HStack {
-                        Text("Preview")
-                        Spacer()
-                        Circle().fill(Color(hex: colorHex)).frame(width: 20, height: 20)
                     }
+                    .padding(.vertical, 4)
                 }
             }
             .navigationTitle("Agregar jugador")

@@ -7,8 +7,10 @@ struct SessionDetailView: View {
 
     @State private var showingAddPlayer = false
     @State private var showingTransfer = false
+    @State private var playerToEdit: Player?
+    @State private var playerToDelete: Player?
 
-    private let quickAmounts = [10, 50, 100, 500]
+    private let quickAmounts = [1, 5, 10, 50, 100, 500]
 
     var body: some View {
         List {
@@ -27,6 +29,12 @@ struct SessionDetailView: View {
                                 Spacer()
                                 Text("$\(p.balance)")
                                     .font(.headline)
+                                Button {
+                                    playerToEdit = p
+                                } label: {
+                                    Image(systemName: "pencil.circle")
+                                }
+                                .buttonStyle(.borderless)
                             }
 
                             HStack {
@@ -44,7 +52,11 @@ struct SessionDetailView: View {
                         }
                         .padding(.vertical, 6)
                     }
-                    .onDelete(perform: deletePlayers)
+                    .onDelete { offsets in
+                        if let i = offsets.first {
+                            playerToDelete = session.players[i]
+                        }
+                    }
                 }
             }
 
@@ -55,6 +67,13 @@ struct SessionDetailView: View {
                     Label("Transferencia", systemImage: "arrow.left.arrow.right")
                 }
                 .disabled(session.players.count < 2)
+
+                Button(role: .destructive) {
+                    undoLastTransaction()
+                } label: {
+                    Label("Deshacer última transacción", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(session.transactions.isEmpty)
             }
 
             Section("Historial") {
@@ -89,6 +108,24 @@ struct SessionDetailView: View {
         .sheet(isPresented: $showingTransfer) {
             TransferView(session: session)
         }
+        .sheet(item: $playerToEdit) { player in
+            EditPlayerView(player: player)
+        }
+        .alert("Eliminar jugador", isPresented: Binding(
+            get: { playerToDelete != nil },
+            set: { if !$0 { playerToDelete = nil } }
+        )) {
+            Button("Cancelar", role: .cancel) { playerToDelete = nil }
+            Button("Eliminar", role: .destructive) {
+                if let p = playerToDelete {
+                    session.players.removeAll { $0.id == p.id }
+                    modelContext.delete(p)
+                    playerToDelete = nil
+                }
+            }
+        } message: {
+            Text("¿Eliminar a \(playerToDelete?.name ?? "")? Esta acción no se puede deshacer.")
+        }
     }
 
     private func apply(_ player: Player, delta: Int) {
@@ -104,13 +141,33 @@ struct SessionDetailView: View {
         modelContext.insert(tx)
     }
 
-    private func deletePlayers(at offsets: IndexSet) {
-        for i in offsets.sorted(by: >) {
-            let p = session.players[i]
-            // remove from relationship first
-            session.players.remove(at: i)
-            modelContext.delete(p)
+    private func undoLastTransaction() {
+        let sorted = session.transactions.sorted(by: { $0.date > $1.date })
+        guard let last = sorted.first else { return }
+
+        switch last.type {
+        case .credit:
+            if let name = last.toName,
+               let player = session.players.first(where: { $0.name == name }) {
+                player.balance -= last.amount
+            }
+        case .debit:
+            if let name = last.fromName,
+               let player = session.players.first(where: { $0.name == name }) {
+                player.balance += last.amount
+            }
+        case .transfer:
+            if let fromName = last.fromName,
+               let toName = last.toName,
+               let from = session.players.first(where: { $0.name == fromName }),
+               let to = session.players.first(where: { $0.name == toName }) {
+                from.balance += last.amount
+                to.balance -= last.amount
+            }
         }
+
+        session.transactions.removeAll { $0.id == last.id }
+        modelContext.delete(last)
     }
 
     private func txTitle(_ tx: Transaction) -> String {

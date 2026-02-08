@@ -32,8 +32,16 @@ struct TransferView: View {
                     }
                 }
 
-                Section("Monto") {
-                    Stepper("$\(amount)", value: $amount, in: 1...100_000, step: 10)
+                Section("Monto: $\(amount)") {
+                    let quickAmounts = [1, 5, 10, 20, 50, 100, 500]
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                        ForEach(quickAmounts, id: \.self) { amt in
+                            Button("$\(amt)") { amount = amt }
+                                .buttonStyle(.bordered)
+                                .tint(amount == amt ? .accentColor : .secondary)
+                        }
+                    }
+                    Stepper("Ajustar: $\(amount)", value: $amount, in: 1...100_000, step: 1)
                 }
             }
             .navigationTitle("Transferencia")
